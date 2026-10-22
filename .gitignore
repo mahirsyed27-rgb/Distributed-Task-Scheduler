@@ -1,0 +1,12 @@
+# Build outputs and object files
+obj/
+scheduler
+worker
+
+# Dynamic log outputs
+logs/
+
+# Temporary files
+*.o
+*.swp
+.vscode/
