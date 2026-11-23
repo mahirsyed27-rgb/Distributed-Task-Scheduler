@@ -43,6 +43,13 @@ int next_worker_id = 1001;
 
 pthread_mutex_t workers_mutex = PTHREAD_MUTEX_INITIALIZER;
 
+/*
+ * FIX-11: log_mutex serialises concurrent writes to task_results.txt.
+ * Without this, two handle_worker threads completing tasks at the same
+ * time could interleave fwrite calls, corrupting log entries.
+ */
+static pthread_mutex_t log_mutex = PTHREAD_MUTEX_INITIALIZER;
+
 // ==========================================
 // 3. REGISTER WORKER
 // ==========================================
@@ -183,6 +190,9 @@ void log_task_result(int task_id,
                      const char *command,
                      const char *output) {
 
+    /* FIX-11: hold log_mutex for the full open→write→close sequence */
+    pthread_mutex_lock(&log_mutex);
+
     FILE *log_file = fopen("logs/task_results.txt", "a");
 
     if (log_file != NULL) {
@@ -203,6 +213,8 @@ void log_task_result(int task_id,
 
         printf("[MASTER] Successfully logged Task #%d\n", task_id);
     }
+
+    pthread_mutex_unlock(&log_mutex);
 }
 
 // ==========================================
@@ -306,7 +318,11 @@ void *connection_listener(void *arg) {
 
         int *new_socket = malloc(sizeof(int));
 
+        /* FIX-12: avoid busy-spin on OOM; log the failure */
         if (!new_socket) {
+            fprintf(stderr,
+                    "[MASTER] malloc failed in connection_listener\n");
+            sleep(1);
             continue;
         }
 
