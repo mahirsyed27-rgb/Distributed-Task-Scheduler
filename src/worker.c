@@ -29,33 +29,52 @@ void execute_and_respond(int master_fd, const char *command) {
     send(master_fd, result, strlen(result), 0);
 }
 
+
 int main(int argc, char const *argv[]) {
     if (argc < 2) {
         printf("Usage: ./worker <Master_IP>\n");
         return -1;
     }
 
-    // Update function name to match socket.h prototype
-    int master_fd = connect_to_server(argv[1], PORT); 
+    int worker_id = getpid();
+
+    printf("[WORKER %d] Starting...\n", worker_id);
+
+    int master_fd = connect_to_server(argv[1], PORT);
+
     if (master_fd < 0) {
-        printf("[WORKER] Failed to connect to Master.\n");
+        printf("[WORKER %d] Failed to connect to Master.\n", worker_id);
         return -1;
     }
 
-    printf("[WORKER] Connected to Master successfully!\n");
+    printf("[WORKER %d] Connected to Master successfully!\n", worker_id);
+    printf("[WORKER %d] STATUS: IDLE\n", worker_id);
 
     char command_buf[256];
+
     while (1) {
         memset(command_buf, 0, sizeof(command_buf));
-        int bytes_received = recv(master_fd, command_buf, sizeof(command_buf) - 1, 0);
-        
+
+        int bytes_received = recv(
+            master_fd,
+            command_buf,
+            sizeof(command_buf) - 1,
+            0
+        );
+
         if (bytes_received <= 0) {
-            printf("[WORKER] Master closed connection. Exiting.\n");
+            printf("[WORKER %d] Master disconnected. Exiting.\n", worker_id);
             break;
         }
 
-        printf("[WORKER] Executing Command: '%s'\n", command_buf);
+        command_buf[bytes_received] = '\0';
+
+        printf("[WORKER %d] STATUS: BUSY\n", worker_id);
+        printf("[WORKER %d] Executing: '%s'\n", worker_id, command_buf);
+
         execute_and_respond(master_fd, command_buf);
+
+        printf("[WORKER %d] STATUS: IDLE\n", worker_id);
     }
 
     close(master_fd);
