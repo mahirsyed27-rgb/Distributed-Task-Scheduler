@@ -9,6 +9,7 @@
 
 #include "skiplist.h"
 #include "socket.h"
+#include "protocol.h"
 
 #define MAX_WORKERS 32
 
@@ -249,12 +250,15 @@ void *handle_worker(void *arg) {
         printf("\n[MASTER] Task #%d assigned to Worker %d\n",
                current_task.task_id, worker_id);
 
-        // Send task to worker
-
-        if (send(worker_fd,
-                 current_task.command,
-                 strlen(current_task.command),
-                 0) <= 0) {
+        /*
+         * Phase 2 — framed send:
+         * Writes a 4-byte big-endian length header followed by the
+         * command payload.  proto_send() loops internally until every
+         * byte is written, handling partial TCP sends transparently.
+         */
+        if (proto_send(worker_fd,
+                       current_task.command,
+                       (uint32_t)strlen(current_task.command)) != 0) {
 
             printf("[MASTER] Failed to send task to Worker %d\n",
                    worker_id);
@@ -262,25 +266,28 @@ void *handle_worker(void *arg) {
             break;
         }
 
-        char response_buf[4096];
+        /*
+         * Phase 2 — framed recv:
+         * Reads the 4-byte length header first, then reads exactly
+         * that many bytes into response_buf — no partial reads, no
+         * message merging.  Buffer sized to PROTO_MAX_MSG_SIZE so the
+         * framing layer never silently truncates large outputs.
+         */
+        char response_buf[PROTO_MAX_MSG_SIZE + 1];
+        uint32_t resp_len = 0;
 
-        memset(response_buf, 0, sizeof(response_buf));
+        int rc = proto_recv(worker_fd,
+                            response_buf,
+                            (uint32_t)sizeof(response_buf),
+                            &resp_len);
 
-        int bytes_read = recv(worker_fd,
-                              response_buf,
-                              sizeof(response_buf) - 1,
-                              0);
-
-        if (bytes_read > 0) {
-
-            response_buf[bytes_read] = '\0';
+        if (rc == 0) {
 
             log_task_result(current_task.task_id,
                             current_task.command,
                             response_buf);
 
-            // Mark worker IDLE and increment completed count
-
+            /* Mark worker IDLE and increment completed count */
             update_worker_status(worker_fd, 0);
 
             printf("[MASTER] Task #%d completed by Worker %d\n",

@@ -88,3 +88,4 @@ echo ""
 TASK_COUNT=$(grep -c '^\[TASK ID' logs/task_results.txt 2>/dev/null || echo 0)
 echo "=== SUMMARY: $TASK_COUNT / 7 tasks logged ==="
 [ "$TASK_COUNT" -eq 7 ] && echo "PASS" || echo "PARTIAL/FAIL"
+

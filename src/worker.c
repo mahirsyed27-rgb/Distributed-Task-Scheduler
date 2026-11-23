@@ -4,13 +4,23 @@
 #include <unistd.h>
 #include <sys/socket.h>
 #include "socket.h"
+#include "protocol.h"
 
-// Place the function right above main() or above your worker loop
+/*
+ * execute_and_respond
+ * -------------------
+ * Runs 'command' via popen(), collects stdout, then sends the result
+ * back to the Master using the Phase 2 framing protocol.
+ *
+ * Phase 2 change: both send() calls replaced with proto_send() so the
+ * Master receives a properly framed message it can read with proto_recv().
+ */
 void execute_and_respond(int master_fd, const char *command) {
     FILE *fp = popen(command, "r");
     if (fp == NULL) {
-        char err[] = "Execution failed\n";
-        send(master_fd, err, strlen(err), 0);
+        const char err[] = "Execution failed\n";
+        /* Phase 2: framed send even for the error response */
+        proto_send(master_fd, err, (uint32_t)strlen(err));
         return;
     }
 
@@ -18,15 +28,15 @@ void execute_and_respond(int master_fd, const char *command) {
     char result[4096] = "";
 
     while (fgets(buffer, sizeof(buffer), fp) != NULL) {
-        // Prevent buffer overflow if stdout exceeds 4096 bytes
+        /* Accumulate stdout; guard against buffer overflow */
         if (strlen(result) + strlen(buffer) < sizeof(result) - 1) {
             strcat(result, buffer);
         }
     }
     pclose(fp);
 
-    // Send stdout back to Master over the socket
-    send(master_fd, result, strlen(result), 0);
+    /* Phase 2: framed send — 4-byte length prefix + stdout payload */
+    proto_send(master_fd, result, (uint32_t)strlen(result));
 }
 
 
@@ -53,21 +63,24 @@ int main(int argc, char const *argv[]) {
     char command_buf[256];
 
     while (1) {
-        memset(command_buf, 0, sizeof(command_buf));
+        /*
+         * Phase 2 — framed recv:
+         * Reads the 4-byte length header from the Master, then reads
+         * exactly that many bytes into command_buf.  Handles partial
+         * TCP reads internally — a command split across multiple TCP
+         * segments is reassembled correctly before popen() is called.
+         */
+        uint32_t cmd_len = 0;
+        int rc = proto_recv(master_fd,
+                            command_buf,
+                            (uint32_t)sizeof(command_buf),
+                            &cmd_len);
 
-        int bytes_received = recv(
-            master_fd,
-            command_buf,
-            sizeof(command_buf) - 1,
-            0
-        );
-
-        if (bytes_received <= 0) {
-            printf("[WORKER %d] Master disconnected. Exiting.\n", worker_id);
+        if (rc != 0) {
+            printf("[WORKER %d] Master disconnected or framing error."
+                   " Exiting.\n", worker_id);
             break;
         }
-
-        command_buf[bytes_received] = '\0';
 
         printf("[WORKER %d] STATUS: BUSY\n", worker_id);
         printf("[WORKER %d] Executing: '%s'\n", worker_id, command_buf);

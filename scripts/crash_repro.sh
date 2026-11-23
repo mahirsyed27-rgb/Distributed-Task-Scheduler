@@ -38,3 +38,4 @@ echo "--- worker stdout ---"
 cat /tmp/crash_w1.txt
 echo "--- task log ---"
 cat logs/task_results.txt
+

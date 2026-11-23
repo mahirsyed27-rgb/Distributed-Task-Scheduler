@@ -5,8 +5,8 @@ SRC_DIR = src
 OBJ_DIR = obj
 
 SRCS = $(wildcard $(SRC_DIR)/*.c)
-SCHEDULER_OBJS = $(OBJ_DIR)/scheduler.o $(OBJ_DIR)/skiplist.o $(OBJ_DIR)/socket.o
-WORKER_OBJS = $(OBJ_DIR)/worker.o $(OBJ_DIR)/socket.o
+SCHEDULER_OBJS = $(OBJ_DIR)/scheduler.o $(OBJ_DIR)/skiplist.o $(OBJ_DIR)/socket.o $(OBJ_DIR)/protocol.o
+WORKER_OBJS    = $(OBJ_DIR)/worker.o $(OBJ_DIR)/socket.o $(OBJ_DIR)/protocol.o
 
 all: create_dirs scheduler worker
 
@@ -23,4 +23,4 @@ $(OBJ_DIR)/%.o: $(SRC_DIR)/%.c
 	$(CC) $(CFLAGS) -c $< -o $@
 
 clean:
-	rm -rf $(OBJ_DIR) scheduler worker
+	rm -rf $(OBJ_DIR) scheduler worker scheduler_asan
