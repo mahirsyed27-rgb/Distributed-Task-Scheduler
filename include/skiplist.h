@@ -7,11 +7,12 @@
 #include <pthread.h>
 
 #define MAX_LEVEL 6  // Defines maximum levels for Skip List indexing
+#define MAX_CMD_LEN 2048
 
 typedef struct Task {
     int task_id;
     int priority;
-    char command[256];
+    char command[MAX_CMD_LEN];
 } Task;
 
 typedef struct SkipNode {

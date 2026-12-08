@@ -5,6 +5,7 @@
 #include <sys/socket.h>
 #include "socket.h"
 #include "protocol.h"
+#include "skiplist.h"
 
 /*
  * execute_and_respond
@@ -60,7 +61,7 @@ int main(int argc, char const *argv[]) {
     printf("[WORKER %d] Connected to Master successfully!\n", worker_id);
     printf("[WORKER %d] STATUS: IDLE\n", worker_id);
 
-    char command_buf[256];
+    char command_buf[MAX_CMD_LEN];
 
     while (1) {
         /*
